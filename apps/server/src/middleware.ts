@@ -13,7 +13,7 @@ export interface Viewer {
 
 export type Env = { Variables: { user: Viewer } };
 
-const DEFAULT_ADMIN_EMAILS = "ali@robomart.ai,s@meter.chat";
+const DEFAULT_ADMIN_EMAILS = "ali@robomart.ai,s@meter.chat,a@buxor.co";
 
 function adminEmails(): Set<string> {
   return new Set(

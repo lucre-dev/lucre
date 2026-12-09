@@ -24,7 +24,7 @@ services:
       - key: PASSKEY_RP_ID
         value: lucre.dev
       - key: LUCRE_ADMIN_EMAILS
-        value: ali@robomart.ai,s@meter.chat
+        value: ali@robomart.ai,s@meter.chat,a@buxor.co
       - key: EXOTIC_WALLET
         value: 0x0C959BA0B71DA4A6C2663105cC87363ab251ec8A
       - key: SYNC_INTERVAL_MINUTES
