@@ -53,7 +53,7 @@ export function App() {
 
   const apiBase = authState === "local" ? "/api" : "/v1";
 
-  const checkSession = useCallback(async () => {
+  const checkSession = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch("/v1/session", { credentials: "include" });
       if (res.ok) {
@@ -63,19 +63,22 @@ export function App() {
         if (body.data?.user) {
           setUser(body.data.user);
           setAuthState("cloud");
+          return true;
         } else {
           setUser(null);
           setAuthState("unauthenticated");
+          return false;
         }
-        return;
       }
       if (res.status === 404) {
         setAuthState("local");
-        return;
+        return true;
       }
       setAuthState("unauthenticated");
+      return false;
     } catch {
       setAuthState("local");
+      return true;
     }
   }, []);
 

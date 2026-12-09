@@ -254,7 +254,7 @@ function LedgerStage() {
 export function AuthScreen({
   onAuthenticated,
 }: {
-  onAuthenticated: () => Promise<void> | void;
+  onAuthenticated: () => Promise<boolean> | boolean;
 }) {
   const params = new URLSearchParams(window.location.search);
   const initialEmail = params.get("email") ?? "";
@@ -283,11 +283,14 @@ export function AuthScreen({
     try {
       const { error: authErr } = await signInWithPasskey();
       if (authErr) throw authErr;
-      // Clear any setup params from the URL bar once signed in
       if (window.location.search) {
         window.history.replaceState({}, "", "/");
       }
-      await onAuthenticated();
+      const ok = await onAuthenticated();
+      if (!ok) {
+        setError("Passkey verified, but this account is not authorized.");
+        setLoading(false);
+      }
     } catch (err) {
       setError(
         errMessage(err as { message?: string }, "Passkey sign-in failed"),
