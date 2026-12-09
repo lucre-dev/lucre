@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: starter
     region: oregon
-    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm build
     startCommand: pnpm --filter @lucre/server start
     healthCheckPath: /health
     autoDeploy: false
