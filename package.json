@@ -1,14 +1,14 @@
 {
   "name": "lucre",
   "private": true,
-  "description": "Personal autonomous trading agent — event-sourced ledger + Alpaca + daily AI decision.",
+  "description": "Unified personal investment tracker & cockpit across Alpaca and Exotic (Pod Network).",
   "license": "UNLICENSED",
   "scripts": {
     "build": "turbo build",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
-    "lucre": "node apps/agent/dist/index.js",
-    "link-cli": "pnpm --filter @lucre/agent exec npm link"
+    "lucre": "node apps/cli/dist/index.js",
+    "link-cli": "pnpm --filter @lucre/cli exec npm link"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

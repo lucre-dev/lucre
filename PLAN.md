@@ -1,73 +1,41 @@
-# lucre — build plan
+# lucre — Build Plan (v1)
 
-Personal autonomous trading agent. Ledger-first spine (compt DNA), Alpaca paper execution, GPT-5.6 Terra daily brain, Lynch mandate.
+**lucre (`lucre.dev`)** is Ali's unified personal investment tracker & operating system.
+
+Previous autonomous Alpaca-only bot prototype (Jul 10, 2026) is preserved intact at git tag `archive/autonomous-bot-v0`.
+
+## Day-1 Venues (v1)
+
+| Venue | Asset Universe | Connection | Role |
+| --- | --- | --- | --- |
+| **Alpaca** (Live + Paper) | US equities, ETFs, ADRs (e.g. `NVDA`, `MPNGY`, `SPY`, `QQQ`) | Static API keys (`~/.tokens`) → Trading API v2 REST | Regulated spot equities & cash |
+| **Exotic** (Pod Network) | Non-US & pre-IPO AI, robotics, and semiconductor perps (`Unitree`, `Z.ai`, `SK Hynix`, `OpenAI`, `MiniMax`, etc.) | Zero-auth public REST (`https://brahma.pod.network/v1`) keyed by `0x` wallet address | Frontier hardware/AI perpetuals |
+| **Manual** (optional) | Private equity, SAFEs, off-broker cash | Local ledger events (`lucre manual`) | Escape hatch for non-API holdings |
+
+*Robinhood MCP was intentionally excluded from core v1 due to single-use OAuth refresh token rotation and redundant US equity coverage with Alpaca.*
 
 ## Architecture
 
 ```
 lucre/
-  packages/types    zod schemas: events, mandate, decision, risk, money, ids
-  packages/core     PURE: reducer, state, selectors, legalMoves, hash — no I/O, no Date.now()
-  apps/agent        all I/O: jsonl store, alpaca, brains, pipelines, cli   (M1+)
+  packages/types    Zod schemas & TS types: multi-venue events, positions, perps, theses, portfolio views
+  packages/core     Pure deterministic engine: SHA-256 hash chain, entity taxonomy, reducer, portfolio & perp risk selectors
+  packages/venues   Read-only venue connectors: Exotic (Pod CLOB REST, 1e18 hex/dec math) & Alpaca (Live + Paper REST)
+  packages/ledger   Locked, fsync'd append-only JSONL ledger (~/.lucre/ledger.jsonl) + config + ~/.tokens loader
+  apps/cli          `lucre` CLI: sync, portfolio, perp, thesis, manual, history, verify, export, serve
+  apps/web          `lucre.dev` private personal portfolio cockpit (Vite + React + TS)
 ```
 
-Storage (M1): `~/.lucre/events.jsonl` — append + fsync + flock + hash chain. No SQLite, no network DB.
+## Core Invariants
 
-## Model stack (cost ~$6–10/mo)
-
-| Role | Model | Notes |
-|------|-------|-------|
-| Daily decision | GPT-5.6 Terra (batch) | structured `json_schema`, overnight |
-| Screens | gpt-5.4-mini, trigger-gated | $0 when no trigger |
-| Weekly review | GPT-5.6 Sol (batch) | deeper judgment |
-| Spend cap | $10/mo hard | halts analysis, never stop-loss job |
-
-Scheduler: Mac `launchd` + `pmset` wake (no droplet until flaky).
-
-## Daily loop (ET)
-
-1. **~07:00** orphan sweep + reconcile (blocking)
-2. **~07:30** decision submit (Batch API) — legal-moves menu precomputed
-3. **~09:15** harvest; malformed → WAIT
-4. **~09:28** re-quote & clamp; market orders unrepresentable
-5. **09:30+** execute — `ORDER_SUBMITTED` fsynced *before* HTTP POST
-6. Intraday: deterministic stop-loss only; screens sell-only
-7. **~16:05** equity mark + memory note
+1. **Append-only, hash-chained ledger:** `~/.lucre/ledger.jsonl` records every venue sync, thesis update, and manual holding with SHA-256 tamper-evident chaining (`lucre verify`).
+2. **Live vs. Paper never mix:** Alpaca Paper (`$100k` test balance) is tracked and inspectable, never blended into live Net Worth.
+3. **Look-through first:** Holdings roll up by canonical company entity, **Theme** (`robotics`, `china_ai`, `frontier_ai`, `semis`, `us_tech`, `macro`, `cash`), and **Geography** (`US`, `China`, `Korea`, `Global`) — not just siloed by broker.
+4. **Perp risk is first-class:** Every perpetual tracks notional, margin, effective portfolio leverage, liquidation price & buffer, live 8h funding rate & APR carry/bleed, and net accrued funding.
+5. **Private by default:** `lucre.dev` is a personal cockpit behind a minimal private gate. No public API platform bloat before real daily use.
 
 ## Milestones
 
-### M0 — spine ✅
-`packages/types` + `packages/core`: reducer, selectors, `computeLegalMoves`, hash chain.
-**Done when:** property tests pass — chain breaks throw; replay is deterministic; legal moves cannot invent off-mandate BUYs.
-
-### M1 — broker + ledger I/O ✅
-Alpaca client, JSONL store (`~/.lucre/events.jsonl`), reconcile, orphan sweep.
-**Done when:** `lucre init && lucre sync && lucre verify` clean against paper account.
-
-### M2 — unattended loop, stub brain (partial ✅)
-Stub brain + `lucre run`, executor with SimBroker chaos tests (no duplicate client orders), mandate seed-demo.
-Still open: scheduled launchd timers, full 120-day replay harness, corp-action API sync job.
-**Done when:** zero unexplained drift, zero duplicate orders across replays.
-
-### M3 — real brain (partial ✅)
-OpenAI brain with strict json_schema → Decision; `INFERENCE_RECORDED` + monthly cap; `lucre run --brain openai|terra`.
-Still open: Batch API overnight path, Haiku/mini screens, memory files, 5-day paper streak.
-**Done when:** 5 consecutive live paper days with decisions in budget.
-
-### M4 — soak
-6–8 weeks armed paper; weekly Sol reviews; alert drills.
-**Done when:** live gate criteria met.
-
-## Live gate (`lucre gate`)
-
-≥30 clean paper sessions; zero unexplained reconciliation divergence; zero hash-chain breaks; zero untraceable orders; cost <10% of paper edge. Start live with small capital + position caps; auto-revert to paper on gate violation.
-
-## Invariants
-
-1. Daily cadence only (no intraday decision loops)
-2. Pre-validated action space — model picks move **by id**
-3. Hard monthly spend cap
-4. Append-only ledger — fix by appending
-5. Paper until proven
-6. Limit orders only (market orders not in the type system)
-7. Mandate-enforced universe (Lynch + exclusions fail-closed)
+- **M1 — Ledger, Connectors & CLI:** `@lucre/types`, `@lucre/core`, `@lucre/venues`, `@lucre/ledger`, `@lucre/cli` verified live against Exotic (`0x0C95...ec8A`) and Alpaca.
+- **M2 — `lucre.dev` Private Portfolio Cockpit:** `@lucre/web` with live cockpit, positions + inline theses, Perp Risk Radar, Theme & Geography look-through exposure, sync history, and local API server (`lucre serve`).
+- **M3 — Live Alpaca & Deployment:** Drop `ALPACA_LIVE_KEY_ID` / `ALPACA_LIVE_SECRET_KEY` into `~/.tokens` once ACH settles; deploy `lucre.dev` private cockpit with passkey/passcode gate and scheduled snapshot sync.

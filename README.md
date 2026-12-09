@@ -1,90 +1,44 @@
 # lucre
 
-Personal autonomous trading agent. Private — not a product.
+Unified personal investment tracker & cockpit across **Alpaca** (US spot equities/ETFs/ADRs) and **Exotic on Pod Network** (non-US & pre-IPO AI/robotics perpetuals).
 
-Give it money, it trades. Daily cadence, disciplined, paper-first.
+## Quickstart
 
-Tagline energy: **install a hedge fund.**
+```bash
+pnpm install
+pnpm build
+pnpm test
 
-## What it does
+# Configure your Exotic address once (saved to ~/.lucre/config.json)
+pnpm lucre config set-exotic 0x0C959BA0B71DA4A6C2663105cC87363ab251ec8A
 
-- One deep decision run per trading day (pre-market): GPT-5.6 Terra reviews positions, news digest, and its own past run notes, then emits a structured decision — `WAIT` / `BUY` / `SELL` — picking **by id from a precomputed legal-moves menu**.
-- Cheap screens (gpt-5.4-mini) fire only on code-computed triggers; sell-only escalations.
-- Executes against **Alpaca** (paper first). Limit orders only — market orders are not in the type system.
-- Lynch mandate: invest in what you know. Onboarding interview → event-sourced mandate with ethical exclusions (fail-closed).
-- Every decision, order, and fill is appended to a hash-chained event ledger. Cost ledger sits next to P&L.
-
-## Invariants
-
-1. **Daily cadence.** No intraday trading loops.
-2. **Pre-validated action space.** The model cannot invent a ticker, size, or side.
-3. **Hard monthly spend cap** ($10). Halts analysis, never the stop-loss job.
-4. **Append-only ledger.** Fix by appending; never mutate history.
-5. **Paper until proven.**
-
-## Layout
-
-```
-packages/types   zod schemas (events, mandate, decision, risk)
-packages/core    pure reducer, selectors, legalMoves, hash
-apps/agent       CLI + Alpaca + brains (M1+)
-```
-
-See `PLAN.md` for milestones. See `MANDATE.md` for the onboarding/enforcement spec.
-
-## Setup
-
-Keys live in `~/.tokens` (never in this repo):
-
-- `ALPACA_PAPER_KEY_ID` / `ALPACA_PAPER_SECRET_KEY` — paper endpoint `https://paper-api.alpaca.markets/v2`
-- `OPENAI_API_KEY` — decision/screen inference
-
-```sh
-pnpm install && pnpm build && pnpm test
-
-# put `lucre` on your PATH
-pnpm link-cli
-# or: alias lucre='node /path/to/lucre/apps/agent/dist/index.js'
-
-lucre                  # interactive CLI (Bedrock agent + tools)
-```
-
-### Interactive CLI (the main product)
-
-```
-lucre                 # first run → setup; later → desk
-lucre --desk          # skip setup gate
-```
-
-**First run (one time, ledger state):** no GENESIS / no mandate → onboarding → type `RATIFY` → desk.  
-**Ready:** `lucre` opens the desk directly.
-
-```
-› /status
-› /balance
-› /profit
-› /usage
-› /quit
-```
-
-Core slash: `/status` `/balance` `/profit` `/positions` `/trades` `/usage` `/model` `/help` `/quit`.  
-Decide: chat or `lucre decide [--execute]` (Bedrock Sonnet).  
-Schedule: `lucre install-agent`.
-
-### Headless
-
-```sh
-pnpm lucre init
+# Sync live balances & positions from Exotic + Alpaca
 pnpm lucre sync
-pnpm lucre mandate seed-demo
-pnpm lucre run                 # stub decision cycle
-pnpm lucre verify
+
+# View unified portfolio cockpit in terminal
+pnpm lucre portfolio
+
+# Deep dive on Exotic perp risk & funding carry
+pnpm lucre perp
+
+# Attach a thesis to any entity
+pnpm lucre thesis set UNITREE "Low-cost humanoid & quadruped robotics leader" --exit "Margin collapse or valuation >30x rev" --conviction high
+
+# Launch local lucre.dev web cockpit (reads/writes ~/.lucre/ledger.jsonl)
+pnpm lucre serve
 ```
 
-Ledger: `~/.lucre/events.jsonl` · keys: `~/.tokens` (`ALPACA_*`, `AWS_BEARER_TOKEN_BEDROCK`).
+## Credentials (`~/.tokens`)
 
-## Status
+- **Exotic:** No API keys required — public read-only Pod Network REST (`https://brahma.pod.network/v1`), configured via `EXOTIC_WALLET` or `~/.lucre/config.json`.
+- **Alpaca Live:** `ALPACA_LIVE_KEY_ID` and `ALPACA_LIVE_SECRET_KEY` in `~/.tokens`.
+- **Alpaca Paper (optional):** `ALPACA_PAPER_KEY_ID` and `ALPACA_PAPER_SECRET_KEY` in `~/.tokens` (strictly isolated from live Net Worth).
 
-- **M0–M2** — ledger, Alpaca, stub executor
-- **M3** — decision brains (OpenAI + Bedrock path)
-- **TUI** — `lucre` interactive agent CLI (slash + tools + bash)
+## Packages
+
+- `packages/types` — Zod schemas for ledger events, venue snapshots, perps, theses, and portfolio views
+- `packages/core` — Pure deterministic reducer, entity taxonomy, hash chain, and portfolio/perp selectors
+- `packages/venues` — Exotic (Pod CLOB REST) and Alpaca (Trading API v2) connectors
+- `packages/ledger` — Locked, fsync'd JSONL ledger store (`~/.lucre/ledger.jsonl`) and config loader
+- `apps/cli` — `lucre` CLI and local cockpit API server
+- `apps/web` — `lucre.dev` private portfolio cockpit UI
