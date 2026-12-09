@@ -15,5 +15,11 @@
     "typescript": "^5.7.2",
     "vitest": "^4.1.5"
   },
+  "pnpm": {
+    "overrides": {
+      "@better-auth/core": "1.6.14",
+      "@better-fetch/fetch": "1.1.21"
+    }
+  },
   "packageManager": "pnpm@9.15.4"
 }

@@ -5,17 +5,16 @@ import type {
   HoldingRow,
   PortfolioView,
 } from "@lucre/types";
+import { AuthScreen } from "./AuthScreen";
+import { signOut } from "./lib/auth";
 
 type Tab = "cockpit" | "perp" | "markets";
 
-const PASS_HASH = (import.meta.env.VITE_LUCRE_PASS_HASH as string | undefined)?.trim();
-
-async function sha256Hex(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
 }
 
 function fmtUsd(n: number, decimals = 2): string {
@@ -35,67 +34,16 @@ function fmtPct(n: number, decimals = 2): string {
   return `${n >= 0 ? "+" : ""}${n.toFixed(decimals)}%`;
 }
 
-function PrivateGate({ onUnlock }: { onUnlock: () => void }) {
-  const [pass, setPass] = useState("");
-  const [err, setErr] = useState("");
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const h = await sha256Hex(pass);
-    if (h === PASS_HASH) {
-      sessionStorage.setItem("lucre_unlocked", h);
-      onUnlock();
-    } else {
-      setErr("Invalid passcode.");
-    }
-  }
-
-  return (
-    <div className="gate">
-      <form className="gate-card" onSubmit={submit}>
-        <div className="brand-mark" style={{ marginBottom: 4 }}>
-          LUCRE
-        </div>
-        <div className="brand-sub" style={{ marginBottom: 20 }}>
-          Private Investment Ledger
-        </div>
-        <div className="field">
-          <label>Passcode</label>
-          <input
-            type="password"
-            value={pass}
-            onChange={(e) => {
-              setPass(e.target.value);
-              setErr("");
-            }}
-            autoFocus
-            placeholder="Enter private keyphrase"
-          />
-        </div>
-        {err && (
-          <div className="neg" style={{ fontSize: 12, marginBottom: 10 }}>
-            {err}
-          </div>
-        )}
-        <button className="btn btn-primary" style={{ width: "100%" }} type="submit">
-          Enter Cockpit
-        </button>
-      </form>
-    </div>
-  );
-}
-
 export function App() {
-  const [unlocked, setUnlocked] = useState<boolean>(() => {
-    if (!PASS_HASH) return true;
-    return sessionStorage.getItem("lucre_unlocked") === PASS_HASH;
-  });
+  const [authState, setAuthState] = useState<
+    "checking" | "unauthenticated" | "cloud" | "local"
+  >("checking");
+  const [user, setUser] = useState<SessionUser | null>(null);
 
   const [tab, setTab] = useState<Tab>("cockpit");
   const [includePaper, setIncludePaper] = useState(false);
   const [portfolio, setPortfolio] = useState<PortfolioView | null>(null);
   const [markets, setMarkets] = useState<ExoticMarketSummary[]>([]);
-  const [mode, setMode] = useState<"api" | "snapshot">("api");
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [editing, setEditing] = useState<HoldingRow | null>(null);
@@ -103,38 +51,73 @@ export function App() {
   const [thesisExit, setThesisExit] = useState("");
   const [thesisConv, setThesisConv] = useState<Conviction>("high");
 
-  const loadPortfolio = useCallback(async (paper: boolean) => {
+  const apiBase = authState === "local" ? "/api" : "/v1";
+
+  const checkSession = useCallback(async () => {
     try {
-      const res = await fetch(`/api/portfolio?paper=${paper ? "1" : "0"}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as PortfolioView;
-      setPortfolio(data);
-      setMode("api");
-      setStatusMsg("");
-    } catch {
-      try {
-        const snapRes = await fetch("/snapshot.json");
-        if (snapRes.ok) {
-          const data = (await snapRes.json()) as PortfolioView;
-          setPortfolio(data);
-          setMode("snapshot");
-          setStatusMsg("Static snapshot mode");
-          return;
+      const res = await fetch("/v1/session", { credentials: "include" });
+      if (res.ok) {
+        const body = (await res.json()) as {
+          data: { user: SessionUser } | null;
+        };
+        if (body.data?.user) {
+          setUser(body.data.user);
+          setAuthState("cloud");
+        } else {
+          setUser(null);
+          setAuthState("unauthenticated");
         }
-      } catch {
-        // ignore
+        return;
       }
-      setStatusMsg("Start local ledger API with `pnpm lucre serve`.");
+      if (res.status === 404) {
+        setAuthState("local");
+        return;
+      }
+      setAuthState("unauthenticated");
+    } catch {
+      setAuthState("local");
     }
   }, []);
 
   useEffect(() => {
-    if (unlocked) void loadPortfolio(includePaper);
-  }, [unlocked, includePaper, loadPortfolio]);
+    void checkSession();
+  }, [checkSession]);
+
+  const loadPortfolio = useCallback(
+    async (paper: boolean, base: string) => {
+      try {
+        const res = await fetch(`${base}/portfolio?paper=${paper ? "1" : "0"}`, {
+          credentials: "include",
+        });
+        if (res.status === 401) {
+          setUser(null);
+          setAuthState("unauthenticated");
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as PortfolioView;
+        setPortfolio(data);
+        setStatusMsg("");
+      } catch {
+        setStatusMsg("Unable to load ledger data.");
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (unlocked && tab === "markets" && markets.length === 0) {
-      fetch("/api/markets")
+    if (authState === "cloud" || authState === "local") {
+      void loadPortfolio(includePaper, apiBase);
+    }
+  }, [authState, includePaper, apiBase, loadPortfolio]);
+
+  useEffect(() => {
+    if (
+      (authState === "cloud" || authState === "local") &&
+      tab === "markets" &&
+      markets.length === 0
+    ) {
+      fetch(`${apiBase}/markets`, { credentials: "include" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { markets?: ExoticMarketSummary[] } | null) => {
           if (d?.markets) {
@@ -145,17 +128,25 @@ export function App() {
         })
         .catch(() => {});
     }
-  }, [unlocked, tab, markets.length]);
+  }, [authState, apiBase, tab, markets.length]);
 
   async function handleSync() {
     setSyncing(true);
     setStatusMsg("Syncing Exotic & Alpaca...");
     try {
-      const res = await fetch("/api/sync", { method: "POST" });
+      const res = await fetch(`${apiBase}/sync`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (res.status === 401) {
+        setUser(null);
+        setAuthState("unauthenticated");
+        return;
+      }
       if (!res.ok) throw new Error(`Sync failed (${res.status})`);
       const data = (await res.json()) as { portfolio: PortfolioView };
       if (includePaper) {
-        await loadPortfolio(true);
+        await loadPortfolio(true, apiBase);
       } else {
         setPortfolio(data.portfolio);
       }
@@ -165,6 +156,13 @@ export function App() {
     } finally {
       setSyncing(false);
     }
+  }
+
+  async function handleSignOut() {
+    await signOut();
+    setPortfolio(null);
+    setUser(null);
+    setAuthState("unauthenticated");
   }
 
   function openThesisEditor(row: HoldingRow) {
@@ -177,8 +175,9 @@ export function App() {
   async function saveThesis(e: React.FormEvent) {
     e.preventDefault();
     if (!editing || !thesisText.trim()) return;
-    const res = await fetch("/api/thesis", {
+    const res = await fetch(`${apiBase}/thesis`, {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         entityId: editing.entityId,
@@ -188,13 +187,34 @@ export function App() {
       }),
     });
     if (res.ok) {
-      await loadPortfolio(includePaper);
+      await loadPortfolio(includePaper, apiBase);
       setEditing(null);
     }
   }
 
-  if (!unlocked) {
-    return <PrivateGate onUnlock={() => setUnlocked(true)} />;
+  if (authState === "checking") {
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          background: "#0b0c0e",
+          display: "grid",
+          placeItems: "center",
+          color: "#5d6370",
+          fontFamily: "ui-monospace, Menlo, monospace",
+          fontSize: 11,
+          letterSpacing: "0.14em",
+          textTransform: "uppercase",
+        }}
+      >
+        LUCRE
+      </div>
+    );
+  }
+
+  if (authState === "unauthenticated") {
+    return <AuthScreen onAuthenticated={checkSession} />;
   }
 
   const p = portfolio;
@@ -238,13 +258,20 @@ export function App() {
           >
             {includePaper ? "Hide Paper" : "Show Paper"}
           </button>
-          {mode === "api" && (
+          <button
+            className="btn btn-primary"
+            disabled={syncing}
+            onClick={handleSync}
+          >
+            {syncing ? "Syncing..." : "Sync Venues"}
+          </button>
+          {authState === "cloud" && (
             <button
-              className="btn btn-primary"
-              disabled={syncing}
-              onClick={handleSync}
+              className="btn"
+              onClick={handleSignOut}
+              title={user?.email ?? "Sign out"}
             >
-              {syncing ? "Syncing..." : "Sync Venues"}
+              Sign out
             </button>
           )}
         </div>
@@ -432,14 +459,12 @@ export function App() {
                           </div>
                         </td>
                         <td className="right">
-                          {mode === "api" && (
-                            <button
-                              className="btn"
-                              onClick={() => openThesisEditor(h)}
-                            >
-                              {h.thesis ? "Edit" : "+ Thesis"}
-                            </button>
-                          )}
+                          <button
+                            className="btn"
+                            onClick={() => openThesisEditor(h)}
+                          >
+                            {h.thesis ? "Edit" : "+ Thesis"}
+                          </button>
                         </td>
                       </tr>
                     ))

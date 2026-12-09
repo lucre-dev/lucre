@@ -1,0 +1,36 @@
+{
+  "name": "@lucre/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/src/server.js",
+    "migrate": "node dist/scripts/migrate.js",
+    "invite": "node dist/scripts/invite.js",
+    "sync-db": "node dist/scripts/sync-db.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "1.6.14",
+    "@hono/node-server": "^1.13.7",
+    "@lucre/core": "workspace:*",
+    "@lucre/ledger": "workspace:*",
+    "@lucre/types": "workspace:*",
+    "@lucre/venues": "workspace:*",
+    "better-auth": "1.6.14",
+    "hono": "^4.7.10",
+    "pg": "^8.16.3",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/pg": "^8.15.4",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.5"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
